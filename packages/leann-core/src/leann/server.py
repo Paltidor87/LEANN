@@ -25,7 +25,7 @@ from .cli import LeannCLI
 def _ensure_fastapi():
     """Lazy import FastAPI and Pydantic, with a clear error if missing."""
     try:
-        from fastapi import FastAPI, HTTPException  # type: ignore
+        from fastapi import Body, FastAPI, HTTPException  # type: ignore
         from pydantic import BaseModel  # type: ignore
     except ImportError as e:  # pragma: no cover - dependency error path
         raise RuntimeError(
@@ -34,7 +34,7 @@ def _ensure_fastapi():
             "  uv pip install 'fastapi>=0.115' 'pydantic>=2' 'uvicorn[standard]'\n"
         ) from e
 
-    return FastAPI, HTTPException, BaseModel
+    return FastAPI, HTTPException, BaseModel, Body
 
 
 def _resolve_index_path(index_name: str) -> str:
@@ -92,7 +92,7 @@ def create_app():
     - POST /indexes/{name}/search      -> semantic search
     """
 
-    FastAPI, HTTPException, BaseModel = _ensure_fastapi()
+    FastAPI, HTTPException, BaseModel, Body = _ensure_fastapi()
 
     class SearchRequest(BaseModel):
         query: str
@@ -132,10 +132,11 @@ def create_app():
         return _list_current_project_indexes()
 
     @app.post("/indexes/{index_name}/search", response_model=list[SearchResultModel])
-    async def search_index(index_name: str, body: SearchRequest):
+    async def search_index(index_name: str, body: dict[str, Any] = Body(...)):
         """
         Run semantic search against an existing LEANN index.
         """
+        parsed = SearchRequest(**body)
         try:
             index_path = _resolve_index_path(index_name)
         except FileNotFoundError as e:
@@ -143,14 +144,14 @@ def create_app():
 
         searcher = LeannSearcher(index_path=index_path)
         results = searcher.search(
-            query=body.query,
-            top_k=body.top_k,
-            complexity=body.complexity,
-            beam_width=body.beam_width,
-            prune_ratio=body.prune_ratio,
-            recompute_embeddings=body.recompute_embeddings,
-            pruning_strategy=body.pruning_strategy,  # type: ignore[arg-type]
-            use_grep=body.use_grep,
+            query=parsed.query,
+            top_k=parsed.top_k,
+            complexity=parsed.complexity,
+            beam_width=parsed.beam_width,
+            prune_ratio=parsed.prune_ratio,
+            recompute_embeddings=parsed.recompute_embeddings,
+            pruning_strategy=parsed.pruning_strategy,  # type: ignore[arg-type]
+            use_grep=parsed.use_grep,
         )
 
         # Normalize into JSON-serializable structures
